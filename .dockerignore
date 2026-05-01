@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+dist
+coverage
+uploads
+.env
+.env.*
+!.env.example
+*.log
+Dockerfile
+docker-compose*.yml
+deploy

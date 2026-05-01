@@ -1,0 +1,67 @@
+version: "2.4"
+
+services:
+  traefik:
+    image: traefik:v3.3
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --accesslog=true
+      - --log.level=INFO
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${TRAEFIK_HTTP_PORT:-8080}:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - proxy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - ${APP_ENV_FILE:-.env.production}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-divvy_jones}
+      POSTGRES_USER: ${POSTGRES_USER:-divvy_jones}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-divvy_jones} -d ${POSTGRES_DB:-divvy_jones}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ${APP_ENV_FILE:-.env.production}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik_proxy
+      - traefik.http.routers.divvy-jones-api.rule=Host(`${PUBLIC_HOST:-203.151.136.5}`)
+      - traefik.http.routers.divvy-jones-api.entrypoints=web
+      - traefik.http.services.divvy-jones-api.loadbalancer.server.port=3000
+    networks:
+      - internal
+      - proxy
+
+volumes:
+  postgres_data:
+  uploads:
+
+networks:
+  internal:
+  proxy:
+    name: traefik_proxy
